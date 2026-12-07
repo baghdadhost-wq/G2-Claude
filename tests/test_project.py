@@ -244,3 +244,17 @@ class ArabicBuild(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Packaging(unittest.TestCase):
+    def test_repacking_stock_main_reproduces_the_official_bundle(self):
+        import evenota
+        import package_ota
+        for version in sorted(VERSIONS):
+            path = firmware(version, "bundle.evenota")
+            if not path.exists():
+                continue
+            with self.subTest(version=version):
+                bundle = path.read_bytes()
+                _, main = evenota.boot_and_main(bundle)
+                self.assertEqual(package_ota.rebuild(bundle, main, version), bundle)
