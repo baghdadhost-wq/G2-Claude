@@ -11,3 +11,5 @@ for n, c in enumerate(commands):
         print("AES", n - 22, c)
 for n, c in enumerate(commands[54:]):
     print("ADV", n, c)
+partial = re.findall(r'"WrittenHex": "([0-9a-f]*)"', text)
+print("PARTIAL", sys.argv[2], partial[-1] if partial else None)

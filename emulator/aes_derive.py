@@ -19,16 +19,25 @@ CAN_OLD = (b"return Position+length<=chunkSize && written.Count+length<=CurrentC
            b" && Enumerable.Range(0,length).All(i=>(byte)(word>>(8*i))==CurrentCommand[written.Count+i]);")
 CAN_NEW = (b"return Position+length<=chunkSize && written.Count+length<=CurrentCommand.Length"
            b" && Enumerable.Range(0,length).All(i=>(byte)(word>>(8*i))==CurrentCommand[written.Count+i]"
-           b" || DeriveAes && written.Count+i>=4);")
+           b" || DeriveAes && written.Count+i>=4 || DeriveAdvertising);")
 
 DONE_OLD = b"if(written.Count==CurrentCommand.Length) { accepted.Add(Hex(written));CommandsAccepted++;phase=Phase.ReplyQueued; }"
-DONE_NEW = (b"if(written.Count==CurrentCommand.Length) { if(DeriveAes)DeriveAesReply(); accepted.Add(Hex(written));"
+DONE_NEW = (b"if(written.Count==CurrentCommand.Length) { if(DeriveAes)DeriveAesReply(); if(DeriveAdvertising)DeriveAdvertisingReply(); accepted.Add(Hex(written));"
             b"CommandsAccepted++;phase=Phase.ReplyQueued; }")
 
 ANCHOR = b"        private static string Hex(System.Collections.Generic.IEnumerable<byte> values)"
 EXTRA = b"""        // G2_AES_DERIVED: derivation-only, see emulator/aes_derive.py
         private bool DeriveAes=>runtimeWriteKind==0 && HasAesInitializationScenario && CommandsAccepted>=22 && CommandsAccepted<54;
+        private bool DeriveAdvertising=>runtimeWriteKind==0 && HasAdvertisingInitializationScenario && CommandsAccepted>=54 && CommandsAccepted<59;
         public string AcceptedHex=>string.Join(",",accepted);
+        public string WrittenHex=>Hex(written);
+        private void DeriveAdvertisingReply()
+        {
+            // Observation only: records what the firmware sends; a plain success
+            // completion lets the next command show. Never used for a verdict.
+            advertisingCommands[CommandsAccepted-54]=written.ToArray();
+            advertisingReplies[CommandsAccepted-54]=new byte[]{4,14,4,1,written[1],written[2],0};
+        }
         private void DeriveAesReply()
         {
             var request=written.ToArray();
@@ -47,7 +56,7 @@ EXTRA = b"""        // G2_AES_DERIVED: derivation-only, see emulator/aes_derive.
 """
 
 HCI_OLD = b"'CommandsAccepted','RuntimeEventPending'"
-HCI_NEW = b"'CommandsAccepted','AcceptedHex','RuntimeEventPending'"
+HCI_NEW = b"'CommandsAccepted','AcceptedHex','WrittenHex','RuntimeEventPending'"
 
 
 def _once(blob: bytes, old: bytes, new: bytes, what: str) -> bytes:
