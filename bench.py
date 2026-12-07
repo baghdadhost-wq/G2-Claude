@@ -1,0 +1,127 @@
+"""Boot stock and Arabic main images of the same official release on Blackwall's pinned board.
+
+    python3 bench.py verify
+    python3 bench.py compare --version 2.5.0.14 --boot boot.bin --stock main.bin \
+        --candidate main-arabic.bin --output /path/to/new-private-report
+
+The board model, memory fill, scenario and limits come unchanged from the pinned
+Blackwall submodule. For releases other than 2.4.0.24 only the main-image
+addresses in Blackwall's runtime script are rewritten (emulator/runtime_port.py).
+"""
+import argparse
+import hashlib
+import json
+import subprocess
+import tempfile
+from pathlib import Path
+
+from emulator.runtime_port import port_runtime
+from versions import LATEST, VERSIONS
+
+ROOT = Path(__file__).resolve().parent
+BW = ROOT / "blackwall"
+PROFILE = BW / "docs/data/original-boot-stock24-profile.json"
+PROFILE_HASH = "d12c54784df5da10fdc277c31adc638057299c3a915c719e3da9039d63ba3664"
+IMAGE = "ghcr.io/hmmhmmhm/blackwall-renode@sha256:4f5f20c390e8c0d2b6336cdb708023cd2110e98ebaed9ae59f995bc057cbc0f8"
+PROFILE_VERSION = "2.4.0.24"
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def checked(data, expected, name):
+    if digest(data) != expected:
+        raise ValueError(f"{name}: SHA-256 mismatch")
+    return data
+
+
+def profile():
+    if not PROFILE.exists():
+        raise SystemExit("Blackwall missing: run  git submodule update --init")
+    spec = json.loads(checked(PROFILE.read_bytes(), PROFILE_HASH, PROFILE.name))
+    for name, item in spec["components"].items():
+        checked((BW / item["path"]).read_bytes(), item["sha256"], name)
+    if spec["assets"]["main"]["sha256"] != VERSIONS[PROFILE_VERSION]["main_sha256"]:
+        raise ValueError("Blackwall profile is not the 2.4.0.24 profile this port starts from")
+    return spec
+
+
+def components(spec, version):
+    files = {}
+    for name, item in spec["components"].items():
+        files[name] = (BW / item["path"]).read_bytes()
+    files["run.py"] = port_runtime(files["run.py"], VERSIONS[PROFILE_VERSION], VERSIONS[version])
+    return files
+
+
+def execute(work, reference, boot, result):
+    result.mkdir()
+    cmd = ["docker", "run", "--rm", "--platform", "linux/arm64",
+           "--network", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges"]
+    for path, target, writable in [(work, "/work", False), (reference, "/reference", False),
+                                   (boot, "/input-boot.bin", False), (result, "/work-output", True)]:
+        cmd += ["--volume", f"{path}:{target}:{'rw' if writable else 'ro'}"]
+    cmd += [IMAGE, "--disable-gui", "--console", "-p", "-e", "quit", "/work/probe.resc"]
+    with (result / "renode.log").open("wb") as log:
+        subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, check=False, timeout=420)
+    report = result / "boot-reset.json"
+    return json.loads(report.read_text()) if report.exists() else {"stop_reason": "no report (see renode.log)"}
+
+
+def compare(args, spec):
+    release = VERSIONS[args.version]
+    boot = checked(args.boot.read_bytes(), release["boot_sha256"], "bootloader")
+    stock = checked(args.stock.read_bytes(), release["main_sha256"], f"stock {args.version} main")
+    candidate = args.candidate.read_bytes()
+    if len(candidate) != len(stock) or candidate[:8] != stock[:8]:
+        raise ValueError("candidate must keep the stock main length and reset vectors")
+    out = args.output.resolve()
+    out.mkdir(parents=True, exist_ok=False)
+    rows = {}
+    with tempfile.TemporaryDirectory() as folder:
+        base = Path(folder).resolve()
+        work, ref = base / "work", base / "reference"
+        work.mkdir()
+        ref.mkdir()
+        for name, data in components(spec, args.version).items():
+            (work / name).write_bytes(data)
+        for name in ("itcm", "sram"):
+            info = spec["assets"][name]
+            (ref / (name + "-fill.bin")).write_bytes(checked(bytes([0xa5]) * info["bytes"], info["sha256"], name))
+        boot_path = base / "boot.bin"
+        boot_path.write_bytes(boot)
+        for label, data in [("stock", stock), ("candidate", candidate)]:
+            (ref / "main.bin").write_bytes(data)
+            trace = execute(work, ref, boot_path, out / label)
+            rows[label] = {"sha256": digest(data), **{k: trace.get(k) for k in (
+                "stop_reason", "pc", "points", "policy", "guards", "system_control_violations")}}
+    same_stop = rows["stock"]["stop_reason"] == rows["candidate"]["stop_reason"]
+    clean = not rows["candidate"].get("system_control_violations") and \
+        not (rows["candidate"].get("policy") or {}).get("violations")
+    rows["verdict"] = {"version": args.version, "same_stop_reason": same_stop, "candidate_clean": clean}
+    (out / "comparison.json").write_text(json.dumps(rows, indent=2))
+    print(json.dumps(rows["verdict"]))
+    return 0 if same_stop and clean else 1
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("verify")
+    run = commands.add_parser("compare")
+    run.add_argument("--version", default=LATEST, choices=sorted(VERSIONS))
+    for name in ("boot", "stock", "candidate", "output"):
+        run.add_argument("--" + name, required=True, type=Path)
+    args = parser.parse_args()
+    spec = profile()
+    if args.command == "verify":
+        for version in VERSIONS:
+            components(spec, version)
+        print(spec["profile_id"], "verified; runtime derived for", ", ".join(sorted(VERSIONS)))
+        return 0
+    return compare(args, spec)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
