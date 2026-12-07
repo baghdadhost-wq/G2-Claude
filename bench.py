@@ -57,6 +57,16 @@ def components(spec, version, main_bytes=None):
     files["run.py"] = port_runtime(files["run.py"], VERSIONS[PROFILE_VERSION], VERSIONS[version], main_bytes)
     board = next(name for name in files if name.endswith(".repl"))
     files[board] = port_board(files[board], VERSIONS[PROFILE_VERSION], VERSIONS[version])
+    # GPU texture sources: Blackwall declares main-image memory up to 0x7c0000,
+    # i.e. the 2.4 image end (0x7bf564) rounded up to 64 KiB. Use the same rule
+    # for the image actually loaded (2.5 stock already ends at 0x7d9b54).
+    length = main_bytes or VERSIONS[version]["main_bytes"]
+    bound = min((0x438000 + length + 0xFFFF) & ~0xFFFF, 0x7F8000)
+    old_bound = b"(src>=0x438000 && (ulong)src+length<=0x7c0000)"
+    if files["strict.cs"].count(old_bound) != 1:
+        raise ValueError("GPU texture bound anchor")
+    files["strict.cs"] = files["strict.cs"].replace(
+        old_bound, b"(src>=0x438000 && (ulong)src+length<=0x%x)" % bound)
     fixture = VERSIONS[version].get("emulator", {}).get("le_encrypt_fixture")
     if fixture and os.environ.get("G2_DERIVE_AES") != "1":
         # Derived GATT-hash LE Encrypt pairs for this release (aes_port.py),
