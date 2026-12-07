@@ -47,11 +47,11 @@ def profile():
     return spec
 
 
-def components(spec, version):
+def components(spec, version, main_bytes=None):
     files = {}
     for name, item in spec["components"].items():
         files[name] = (BW / item["path"]).read_bytes()
-    files["run.py"] = port_runtime(files["run.py"], VERSIONS[PROFILE_VERSION], VERSIONS[version])
+    files["run.py"] = port_runtime(files["run.py"], VERSIONS[PROFILE_VERSION], VERSIONS[version], main_bytes)
     return files
 
 
@@ -74,8 +74,10 @@ def compare(args, spec):
     boot = checked(args.boot.read_bytes(), release["boot_sha256"], "bootloader")
     stock = checked(args.stock.read_bytes(), release["main_sha256"], f"stock {args.version} main")
     candidate = args.candidate.read_bytes()
-    if len(candidate) != len(stock) or candidate[:8] != stock[:8]:
-        raise ValueError("candidate must keep the stock main length and reset vectors")
+    if len(candidate) < len(stock) or candidate[:8] != stock[:8]:
+        raise ValueError("candidate must keep the stock reset vectors and may only grow")
+    if len(candidate) > 0x7F8000 - 0x438000:
+        raise ValueError("candidate exceeds the MRAM application region")
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
     rows = {}
@@ -84,14 +86,14 @@ def compare(args, spec):
         work, ref = base / "work", base / "reference"
         work.mkdir()
         ref.mkdir()
-        for name, data in components(spec, args.version).items():
-            (work / name).write_bytes(data)
         for name in ("itcm", "sram"):
             info = spec["assets"][name]
             (ref / (name + "-fill.bin")).write_bytes(checked(bytes([0xa5]) * info["bytes"], info["sha256"], name))
         boot_path = base / "boot.bin"
         boot_path.write_bytes(boot)
         for label, data in [("stock", stock), ("candidate", candidate)]:
+            for name, blob in components(spec, args.version, len(data)).items():
+                (work / name).write_bytes(blob)
             (ref / "main.bin").write_bytes(data)
             trace = execute(work, ref, boot_path, out / label)
             rows[label] = {"sha256": digest(data), **{k: trace.get(k) for k in (

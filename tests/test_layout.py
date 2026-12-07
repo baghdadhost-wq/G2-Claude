@@ -33,7 +33,10 @@ CASES = [
     ("س @ab", [*map(ord, "ab"), ord("@"), 32, 0xfeb1]),     # '@' resolves RTL like UBA
     ("س\tب", [0xfe8f, 32, 0xfeb1]),                         # tab -> space
     ("س پ", [R, 32, 0xfeb1]),                               # Persian letter -> '?'
-    ("س é", [R, 32, 0xfeb1]),                               # accented Latin -> '?'
+    ("س é", [0xe9, 32, 0xfeb1]),                            # Latin-1 letters are kept (LTR)
+    ("س «ب»", [0xab, 0xfe8f, 0xbb, 32, 0xfeb1]),            # guillemets mirrored in RTL
+    ("س…", [0x2026, 0xfeb1]),                               # ellipsis kept
+    ("س ✓", [R, 32, 0xfeb1]),                               # unknown symbol -> '?'
     ("A (b)", [*map(ord, "A (b)")]),                         # Latin pair after Latin stays LTR (UBA N0)
     ("س (A)", [ord("("), ord("A"), ord(")"), 32, 0xfeb1]),  # Latin pair after Arabic is RTL, mirrored
     ("س (", [ord(")"), 32, 0xfeb1]),                        # unmatched bracket: neutral -> RTL
@@ -94,7 +97,7 @@ def check(run):
         assert run(bad, cap) == (expected, CANARY), bad
     # Random input never writes past the declared result or reports an impossible length.
     rng = random.Random(1)
-    alphabet = "سلامب لاَ١٢ 12:() ?@🙂éپ\t".encode() + bytes(range(0x80, 0xc4))
+    alphabet = "سلامب لاَ١٢ 12:() ?@🙂éپ«»…\t".encode() + bytes(range(0x80, 0xc4))
     for _ in range(3000):
         data = bytes(rng.choice(alphabet) for _ in range(rng.randrange(0, 90)))
         rc, out = run(data, 64)

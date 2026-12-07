@@ -92,6 +92,39 @@ class Emulator(unittest.TestCase):
         changed = [i + 1 for i, (a, b) in enumerate(zip(original.decode().splitlines(), ported)) if a != b]
         self.assertEqual(changed, [9, 16, 21, 80, 93, 188, 192, 211])
         self.assertNotIn("0x4456e8", "\n".join(ported))
+        grown = port_runtime(original, VERSIONS["2.4.0.24"], VERSIONS[LATEST], 3849988).decode()
+        self.assertEqual(grown.count("3849988"), 2)
+
+    def test_compare_uses_each_image_length(self):
+        if not (ROOT / "blackwall/tools/renode-original-boot-runtime.py").exists():
+            raise unittest.SkipTest("run git submodule update --init")
+        import tempfile
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import bench
+        spec = bench.profile()
+        release = dict(VERSIONS[LATEST])
+        with tempfile.TemporaryDirectory() as root:
+            p = Path(root)
+            stock = b"vectors!" + b"\0" * 64
+            (p / "boot").write_bytes(b"boot")
+            (p / "stock").write_bytes(stock)
+            (p / "candidate").write_bytes(stock + b"appended")
+            release.update(boot_sha256=hashlib.sha256(b"boot").hexdigest(),
+                           main_sha256=hashlib.sha256(stock).hexdigest())
+            seen = []
+
+            def record(work, ref, boot, out):
+                seen.append(((work / "run.py").read_text(), len((ref / "main.bin").read_bytes())))
+                return dict(stop_reason="fixture", pc=0, points=[], policy={}, guards=[],
+                            system_control_violations=0)
+            args = SimpleNamespace(version=LATEST, boot=p / "boot", stock=p / "stock",
+                                   candidate=p / "candidate", output=p / "out")
+            with patch.dict(bench.VERSIONS, {LATEST: release}), patch.object(bench, "execute", record):
+                self.assertEqual(bench.compare(args, spec), 0)
+            for script, length in seen:
+                self.assertIn(f"m['sysbus.itcm'],{length})", script)
+            self.assertEqual([length for _, length in seen], [len(stock), len(stock) + 8])
 
 
 class Layout(unittest.TestCase):
@@ -106,6 +139,46 @@ class Layout(unittest.TestCase):
             subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-shared", "-fPIC",
                             str(ROOT / "arabic/layout.c"), "-o", str(lib)], check=True)
             test_layout.check(test_layout.host_runner(lib))
+
+
+class ArabicLanguage(unittest.TestCase):
+    def test_italian_column_becomes_arabic(self):
+        import json
+        import iar_init
+        from build_arabic_language import build, PUA_BASE
+        from versions import MAIN_BASE
+        spec, lang = VERSIONS[LATEST], VERSIONS[LATEST]["language"]
+        stock = firmware(LATEST, "main.bin").read_bytes()
+        translations = json.loads((ROOT / "arabic/translations.json").read_text())
+        image, report, strings, codes = build(stock, firmware(LATEST, "NotoSansArabic-Regular.ttf"), translations)
+
+        def ram(img):
+            rec = next(r for r in iar_init.records(img, *lang["init_table"], lang["decompressor"])
+                       if r[3] == lang["ram_base"])
+            return iar_init.decompress(img[rec[1] - MAIN_BASE:rec[1] - MAIN_BASE + rec[2]])
+        before, after = ram(stock), ram(image)
+        n, column = lang["strings"], lang["order"].index("it")
+        lo = lang["string_table"] - lang["ram_base"] + 4 * column * n
+        changed = [i for i in range(len(before)) if before[i] != after[i]]
+        self.assertTrue(changed and all(lo <= i < lo + 4 * n for i in changed), "only the Italian column changes")
+        self.assertEqual(len(before), len(after))
+        original_area = [i for i in range(len(stock)) if stock[i] != image[i]]
+        self.assertLessEqual(len(original_area), 16, "only the font descriptor and init record are patched")
+        for i in range(n):
+            pointer = struct.unpack_from("<I", after, lo + 4 * i)[0]
+            text = image[pointer - MAIN_BASE:image.index(b"\0", pointer - MAIN_BASE)].decode()
+            key = struct.unpack_from("<I", after, lang["id_table"] - lang["ram_base"] + 4 * i)[0]
+            ident = stock[key - MAIN_BASE:stock.index(b"\0", key - MAIN_BASE)].decode()
+            self.assertEqual(text, strings[ident])
+            # printf placeholders survive in the same order as the English original.
+            en_ptr = struct.unpack_from("<I", before, lang["string_table"] - lang["ram_base"] + 4 * i)[0]
+            english = stock[en_ptr - MAIN_BASE:stock.index(b"\0", en_ptr - MAIN_BASE)].decode()
+            import re
+            self.assertEqual(re.findall(r"%[sd]", text), re.findall(r"%[sd]", english), ident)
+            # No Arabic code point is left for the stock fonts: everything Arabic is a built glyph.
+            self.assertFalse(any(0x600 <= ord(c) <= 0x6FF or 0xFE70 <= ord(c) <= 0xFEFF for c in text), ident)
+            self.assertTrue(all(ord(c) < 0x3000 or PUA_BASE <= ord(c) < PUA_BASE + len(codes) for c in text), ident)
+        self.assertEqual(report["translated"] + report["kept_english"], n)
 
 
 class ArabicBuild(unittest.TestCase):

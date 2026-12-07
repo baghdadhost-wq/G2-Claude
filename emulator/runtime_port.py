@@ -12,7 +12,7 @@ import re
 UPSTREAM_SHA256 = "27f18515c2465348ecf36791891fe277d3329089969cba7041c40a9fffa958e4"
 
 
-def _replacements(old, new):
+def _replacements(old, new, main_bytes):
     eo, en = old["emulator"], new["emulator"]
     pairs = [
         (hex(eo["main_reset"]), hex(en["main_reset"]), 1),
@@ -24,19 +24,23 @@ def _replacements(old, new):
         (str(eo["connection_gate_ram"]), str(en["connection_gate_ram"]), 2),
         (hex(eo["screen_complete"]), hex(en["screen_complete"]), 1),
         (hex(eo["trim_cache_ram"]), hex(en["trim_cache_ram"]), 1),
-        (str(old["main_bytes"]), str(new["main_bytes"]), 2),
+        (str(old["main_bytes"]), str(main_bytes or new["main_bytes"]), 2),
     ]
     pairs += [(str(o), str(n), 1) for o, n in zip(eo["ram_globals"], en["ram_globals"])]
     return pairs
 
 
-def port_runtime(source, old, new):
+def port_runtime(source, old, new, main_bytes=None):
+    """main_bytes: length of the image actually loaded (an Arabic build appends data;
+    Blackwall's memory guard must cover it, as in its own appended-main experiment)."""
     if hashlib.sha256(source).hexdigest() != UPSTREAM_SHA256:
         raise ValueError("Blackwall runtime script is not the pinned revision")
     text = source.decode()
-    if old is new:
+    if old is new and main_bytes in (None, old["main_bytes"]):
         return source
-    for before, after, count in _replacements(old, new):
+    for before, after, count in _replacements(old, new, main_bytes):
+        if before == after:
+            continue
         pattern = r"(?<![0-9A-Za-z_])" + re.escape(before) + r"(?![0-9A-Za-z_])"
         found = len(re.findall(pattern, text))
         if found != count:

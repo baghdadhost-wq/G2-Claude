@@ -38,6 +38,16 @@ VERSIONS = {
         "label_floor": 0x7CF500,
         # Arabic main built with Pillow 13.0.0 + RAQM and FONT above.
         "arabic_main_sha256": "cd524c227524aced65b1679c12ac5307a33d0cc6753df6816eb14b0b5ade9d71",
+        # Language tables (decoded from the IAR-compressed RAM image, see tools/iar_init.py).
+        "language": {
+            "init_table": (0x798520, 0x798568),
+            "decompressor": 0x43A11E,
+            "ram_base": 0x20000000,
+            "string_table": 0x20003434,
+            "id_table": 0x20005A2C,
+            "strings": 270,
+            "order": ["en", "de", "es", "fr", "it", "ja", "ko", "zh-Hans", "zh-Hant"],
+        },
         # Addresses used by Blackwall's stock-boot runtime, ported from 2.4.0.24.
         "emulator": {
             "main_reset": 0x608C0E,

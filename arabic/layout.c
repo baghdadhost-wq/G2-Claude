@@ -27,13 +27,18 @@ static int number(unsigned c) {
  * REPLACEMENT so one unusual character no longer rejects the whole line. */
 enum { REPLACEMENT = '?' };
 static int supported(unsigned c) {
-    return (c >= 0x20 && c <= 0x7e) || letter(c) || (c >= 0x64b && c <= 0x652) || number(c) ||
+    return (c >= 0x20 && c <= 0x7e) || (c >= 0xa0 && c <= 0xff) || (c >= 0x2010 && c <= 0x2027) ||
+           c == 0x2039 || c == 0x203a || letter(c) || (c >= 0x64b && c <= 0x652) || number(c) ||
            c == 0x60c || c == 0x61b || c == 0x61f || c == 0x66b || c == 0x66c;
+}
+static int latin_letter(unsigned c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+           (c >= 0xc0 && c <= 0xff && c != 0xd7 && c != 0xf7);
 }
 static int direction_of(unsigned c) {
     if (letter(c) || c == 0x61f) return RTL;
     if (number(c)) return NUMBER;
-    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) return LTR;
+    if (latin_letter(c)) return LTR;
     return NEUTRAL;
 }
 /* Paired brackets take the mirrored glyph when they resolve to RTL. */
@@ -43,6 +48,8 @@ static unsigned mirror(unsigned c) {
     case '[': return ']'; case ']': return '[';
     case '{': return '}'; case '}': return '{';
     case '<': return '>'; case '>': return '<';
+    case 0xab: return 0xbb; case 0xbb: return 0xab;
+    case 0x2039: return 0x203a; case 0x203a: return 0x2039;
     default: return c;
     }
 }
