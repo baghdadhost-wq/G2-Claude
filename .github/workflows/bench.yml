@@ -55,6 +55,8 @@ jobs:
           done | tee -a "$GITHUB_STEP_SUMMARY"
           for f in "$G2_FIRMWARE"/2.5.0.14/report-*/*/*/renode.log; do
             echo "== $f (last 60 lines)"; tail -n 60 "$f"
+            echo "== $f (model diagnostics)"
+            grep -aiE "reject|unsupported|unexpected|abort|exception|mismatch|em9305|hci" "$f" | grep -v "BLACKWALL_BOOT_RESET" | cut -c1-600 | head -40
           done
 
       - name: Keep reports (private artifact)
