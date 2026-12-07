@@ -383,6 +383,20 @@ def build(stock, font_path, translations, version=LATEST, shaper=None, language=
         image.extend(code)
         hook = (rt["set_text"], entry, len(code))
 
+    guard = None
+    g = spec.get("glyph_dsc_guard") if runtime else None  # --no-runtime stays a data-only build
+    if g:
+        for at, want in ((g["at"], g["expect"]), (g["resume"], g["resume_expect"]),
+                         (g["not_found"], g["not_found_expect"])):
+            if stock[at - MAIN_BASE:at - MAIN_BASE + 4].hex() != want:
+                raise ValueError("glyph lookup code differs; refusing to guard")
+        tramp = align(4)
+        image.extend(bytes.fromhex(g["expect"]))        # ldr.w r7, [r8, #0x18]
+        image.extend(struct.pack("<H", 0xB10F))         # cbz r7, +6 -> not found
+        image.extend(thumb_bw(tramp + 6, g["resume"]))
+        image.extend(thumb_bw(tramp + 10, g["not_found"]))
+        guard = (g["at"], tramp)
+
     packed = iar_init.compress(bytes(ram))
     if iar_init.decompress(packed) != bytes(ram):
         raise AssertionError("recompression round trip failed")
@@ -396,6 +410,8 @@ def build(stock, font_path, translations, version=LATEST, shaper=None, language=
     struct.pack_into("<iI", image, rec_addr + 4 - MAIN_BASE, packed_address - (rec_addr + 4), len(packed) * 2)
     if hook:
         image[hook[0] - MAIN_BASE:hook[0] - MAIN_BASE + 4] = thumb_bw(hook[0], hook[1])
+    if guard:
+        image[guard[0] - MAIN_BASE:guard[0] - MAIN_BASE + 4] = thumb_bw(guard[0], guard[1])
     if image[:8] != stock[:8]:
         raise AssertionError("vectors changed")
     report = {
@@ -406,6 +422,7 @@ def build(stock, font_path, translations, version=LATEST, shaper=None, language=
         "sha256": hashlib.sha256(image).hexdigest(),
         "runtime_hook": None if not hook else {"patched": hex(hook[0]), "entry": hex(hook[1]),
                                                "code_bytes": hook[2], "glyphs": rt_count},
+        "glyph_dsc_guard": None if not guard else {"patched": hex(guard[0]), "trampoline": hex(guard[1])},
     }
     return bytes(image), report, strings, codes
 

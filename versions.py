@@ -56,6 +56,15 @@ VERSIONS = {
             "lv_malloc": 0x452ADC,
             "lv_free": 0x452B1C,
         },
+        # Guard in LVGL's fmt_txt get_glyph_dsc: a font whose descriptor is NULL
+        # (an external resource font that is not loaded) reports "not found", so
+        # lv_font_get_glyph_dsc moves on to the fallback chain, which ends at the
+        # Arabic-capable UI font. Without it the cmap scan reads from address 0.
+        "glyph_dsc_guard": {
+            "at": 0x4DC8D6, "expect": "d8f81870",       # ldr.w r7, [r8, #0x18]
+            "resume": 0x4DC8DA, "resume_expect": "11004046",
+            "not_found": 0x4DC8E8, "not_found_expect": "00204be0",  # movs r0,#0; b epilogue
+        },
         # Addresses used by Blackwall's stock-boot runtime, ported from 2.4.0.24.
         "emulator": {
             "main_reset": 0x608C0E,
