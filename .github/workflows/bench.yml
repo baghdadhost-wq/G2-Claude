@@ -62,6 +62,24 @@ jobs:
           G2_FIRMWARE: ${{ runner.temp }}/g2
         run: ./run_all.sh 2>&1 | tee run_all.log
 
+      - name: Diagnose English-column render (bisection + PC profile, never a verdict)
+        continue-on-error: true
+        env:
+          G2: ${{ runner.temp }}/g2/2.5.0.14
+        run: |
+          python3 build_arabic_language.py "$G2/main.bin" "$G2/NotoSansArabic-Regular.ttf" "$G2/main-en-noruntime.bin" \
+            --version 2.5.0.14 --language en --no-runtime >/dev/null
+          python3 bench.py compare --version 2.5.0.14 --boot "$G2/boot.bin" --stock "$G2/main.bin" \
+            --candidate "$G2/main-en-noruntime.bin" --output "$RUNNER_TEMP/diag-noruntime" || true
+          echo "== no-runtime English-column candidate"
+          python3 tools/show_wire.py "$RUNNER_TEMP/diag-noruntime/candidate/renode.log"
+          G2_DIAG_PC=1 python3 bench.py compare --version 2.5.0.14 --boot "$G2/boot.bin" --stock "$G2/main.bin" \
+            --candidate "$G2/main-arabic-emulator.bin" --output "$RUNNER_TEMP/diag-pc" || true
+          echo "== PC profile, English-column candidate (with runtime)"
+          python3 tools/show_wire.py "$RUNNER_TEMP/diag-pc/candidate/renode.log"
+          echo "== PC profile, stock"
+          python3 tools/show_wire.py "$RUNNER_TEMP/diag-pc/stock/renode.log"
+
       - name: Summarise
         if: always()
         env:

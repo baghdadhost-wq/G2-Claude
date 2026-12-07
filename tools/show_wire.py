@@ -28,5 +28,11 @@ if wire:
               "ticks", s.get("state", {}).get("ticks"), "instructions", s.get("state", {}).get("instructions"))
     print("  requests", len(wire.get("requests", [])), "replies", len(wire.get("replies", [])),
           "first_complete_stop", wire.get("first_complete_stop"))
+if wire and wire.get("pc_samples"):
+    from collections import Counter
+    print("  pc samples (pc, lr, r0, r1):")
+    for s in wire["pc_samples"]:
+        print("   ", " ".join(hex(v) for v in s))
+    print("  top pcs:", Counter(hex(s[0]) for s in wire["pc_samples"]).most_common(8))
 if screen:
     print("screen:", {k: screen.get(k) for k in ("captures", "has_detail", "nonzero", "fault")})

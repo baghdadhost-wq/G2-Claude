@@ -76,6 +76,18 @@ def components(spec, version, main_bytes=None):
         raise ValueError("runtime host-wait anchor")
     files["run.py"] = files["run.py"].replace(old_wait, b"end=time.time()+HOST_STAGE_SECONDS")
     files["run.py"] = files["run.py"].replace(b"import json,time,clr", b"import json,time,clr\nHOST_STAGE_SECONDS=%d" % HOST_STAGE_SECONDS, 1)
+    if os.environ.get("G2_DIAG_PC") == "1":
+        # Diagnostic only: split the final 500 ms render stage into 10 ms steps
+        # and record the guest PC after each (a coarse execution profile).
+        stage = b" advance(500,screen_stop)\n"
+        if files["run.py"].count(stage) != 1:
+            raise ValueError("render stage anchor")
+        files["run.py"] = files["run.py"].replace(stage, (
+            b" wire['pc_samples']=[]\n"
+            b" for unused in range(50):\n"
+            b"  advance(10,screen_stop)\n"
+            b"  wire['pc_samples'].append([int(cpu.GetRegister(n).RawValue) for n in (15,14,0,1)])\n"
+            b"  if screen_stop.Stopped:break\n"))
     if os.environ.get("G2_DERIVE_AES") == "1":
         # Derivation run only: never used for a safety verdict (see aes_derive.py).
         files["strict.cs"] = aes_derive.patch_model(files["strict.cs"])
@@ -136,7 +148,8 @@ def compare(args, spec):
         not (rows["candidate"].get("policy") or {}).get("violations")
     rows["verdict"] = {"version": args.version, "emulator_ran": ran, "same_stop_reason": same_stop,
                        "candidate_clean": ran and clean,
-                       "derivation_only": os.environ.get("G2_DERIVE_AES") == "1"}
+                       "derivation_only": os.environ.get("G2_DERIVE_AES") == "1"
+                       or os.environ.get("G2_DIAG_PC") == "1"}
     (out / "comparison.json").write_text(json.dumps(rows, indent=2))
     print(json.dumps(rows["verdict"]))
     if rows["verdict"]["derivation_only"]:
