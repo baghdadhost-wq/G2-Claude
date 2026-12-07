@@ -57,6 +57,9 @@ def components(spec, version, main_bytes=None):
 
 def execute(work, reference, boot, result):
     result.mkdir()
+    # The Renode image runs as an unprivileged user whose UID differs from the
+    # host's (e.g. GitHub runners); it must be able to write its reports here.
+    result.chmod(0o777)
     cmd = ["docker", "run", "--rm", "--platform", "linux/arm64",
            "--network", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges"]
     for path, target, writable in [(work, "/work", False), (reference, "/reference", False),
