@@ -11,7 +11,8 @@ raw = Path(sys.argv[1]).read_bytes()
 print("SCREEN", sys.argv[1], "sha256", hashlib.sha256(raw).hexdigest(), "bytes", len(raw))
 if len(raw) == 576 * 288:
     out = Path(sys.argv[1]).with_suffix(".png")
-    Image.frombytes("L", (576, 288), raw).save(out, optimize=True)
+    # The panel stores 4-bit levels (0..15) per byte; scale to 0..255 to view.
+    Image.frombytes("L", (576, 288), raw).point(lambda v: min(255, v * 17)).save(out, optimize=True)
     if "--b64" in sys.argv:
         data = base64.b64encode(out.read_bytes()).decode()
         for i in range(0, len(data), 1000):
