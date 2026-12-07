@@ -16,7 +16,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from emulator import aes_derive
+from emulator import aes_derive, aes_port
 from emulator.runtime_port import port_board, port_runtime
 from versions import LATEST, VERSIONS
 
@@ -56,6 +56,16 @@ def components(spec, version, main_bytes=None):
     files["run.py"] = port_runtime(files["run.py"], VERSIONS[PROFILE_VERSION], VERSIONS[version], main_bytes)
     board = next(name for name in files if name.endswith(".repl"))
     files[board] = port_board(files[board], VERSIONS[PROFILE_VERSION], VERSIONS[version])
+    fixture = VERSIONS[version].get("emulator", {}).get("le_encrypt_fixture")
+    if fixture and os.environ.get("G2_DERIVE_AES") != "1":
+        # Derived GATT-hash LE Encrypt pairs for this release (aes_port.py),
+        # re-verified here and again by the strict model's constructor.
+        pairs = (ROOT / fixture["path"]).read_text().strip()
+        if hashlib.sha256(pairs.encode()).hexdigest() != fixture["sha256"]:
+            raise ValueError("LE Encrypt fixture changed")
+        n = aes_port.verify_fixture(pairs)
+        files["strict.cs"] = aes_port.port_model(files["strict.cs"], n)
+        files[board] = aes_port.port_fixture(files[board], pairs)
     if os.environ.get("G2_DERIVE_AES") == "1":
         # Derivation run only: never used for a safety verdict (see aes_derive.py).
         files["strict.cs"] = aes_derive.patch_model(files["strict.cs"])

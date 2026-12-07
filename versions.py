@@ -71,6 +71,8 @@ VERSIONS = {
             # Instruction addresses in Blackwall's board model (board.repl), 2.4.0.24 -> 2.5.0.14.
             # Each was located by a unique relocation-tolerant code window and starts with the
             # same instruction; retentionStorePc was matched by its full 9-instruction sequence.
+            "le_encrypt_fixture": {"path": "emulator/fixtures/2.5.0.14-le-encrypt.hex",
+                                   "sha256": "06d48c310b927fb2722850c23c70ec1cc9c84bc2eb56850ab4b77d0398a29196"},
             "board_pcs": {
                 0x47605A: 0x47763E,
                 0x476134: 0x477718,
