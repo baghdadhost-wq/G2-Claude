@@ -1,0 +1,55 @@
+name: emulator bench
+
+# Runs the whole pipeline on a GitHub arm64 runner: tests, Arabic build and the
+# Blackwall (Renode) comparison of stock vs Arabic 2.5.0.14. Nothing is flashed.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+
+jobs:
+  bench:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Toolchain
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q clang lld llvm libfribidi0 libharfbuzz0b libraqm0 python3-pip
+          python3 -m pip install --user --break-system-packages "pillow==13.0.0" fonttools
+          python3 -c "from PIL import features; assert features.check_feature('raqm'), 'no RAQM'"
+          clang --version | head -1; docker --version
+
+      - name: Verify firmware files
+        run: cd firmware && sha256sum -c SHA256SUMS
+
+      - name: Pipeline (tests, Arabic build, emulator comparison)
+        env:
+          G2_FIRMWARE: ${{ runner.temp }}/g2
+        run: ./run_all.sh 2>&1 | tee run_all.log
+
+      - name: Summarise
+        if: always()
+        env:
+          G2_FIRMWARE: ${{ runner.temp }}/g2
+        run: |
+          for f in "$G2_FIRMWARE"/2.5.0.14/report-*/*/comparison.json; do
+            echo "== $f"; python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(json.dumps({k: d[k] for k in ('verdict',)}, indent=1)); [print(k, d[k].get('stop_reason'), 'violations:', d[k].get('system_control_violations')) for k in ('stock','candidate')]" "$f"
+          done | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep reports (private artifact)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-reports
+          retention-days: 14
+          path: |
+            run_all.log
+            ${{ runner.temp }}/g2/2.5.0.14/report-*/
+            ${{ runner.temp }}/g2/2.5.0.14/*.png
+            ${{ runner.temp }}/g2/2.5.0.14/arabic-report.json
