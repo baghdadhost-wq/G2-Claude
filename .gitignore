@@ -6,3 +6,5 @@ __pycache__/
 *.o
 *.elf
 atlas.h
+# Private repository only: official Even files and build outputs are kept under firmware/.
+!firmware/**

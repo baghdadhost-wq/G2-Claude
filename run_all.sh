@@ -7,7 +7,13 @@ VERSION="${1:-$(python3 -c 'from versions import LATEST; print(LATEST)')}"
 DIR="${G2_FIRMWARE:-$HOME/.g2-arabic}/$VERSION"
 
 git submodule update --init
-python3 fetch_firmware.py --version "$VERSION" --out "$DIR"
+LOCAL="firmware/$VERSION"
+if [ -f "$LOCAL/official-bundle.evenota" ]; then
+    python3 fetch_firmware.py --version "$VERSION" --out "$DIR" \
+        --bundle "$LOCAL/official-bundle.evenota" --font "$LOCAL/NotoSansArabic-Regular.ttf"
+else
+    python3 fetch_firmware.py --version "$VERSION" --out "$DIR"
+fi
 rm -f "$DIR/main-arabic.bin" "$DIR/arabic-ota.evenota"
 python3 build_arabic_language.py "$DIR/main.bin" "$DIR/NotoSansArabic-Regular.ttf" "$DIR/main-arabic.bin" \
     --version "$VERSION" --report "$DIR/arabic-report.json" --preview "$DIR/arabic-preview.png"
