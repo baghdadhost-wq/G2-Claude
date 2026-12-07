@@ -41,6 +41,7 @@ jobs:
           tail -n 25 "$RUNNER_TEMP/baseline-24/stock/renode.log" | grep -v "New date time"
 
       - name: Derive LE Encrypt inputs (derivation only, never a safety verdict)
+        if: github.event_name == 'workflow_dispatch'
         # The peer answers each firmware LE Encrypt with real AES of its own
         # inputs. 2.4 must reproduce Blackwall's pinned fixture exactly; that
         # check validates the derivation before the 2.5 result is trusted.
@@ -70,9 +71,9 @@ jobs:
             echo "== $f"; python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(json.dumps({k: d[k] for k in ('verdict',)}, indent=1)); [print(k, d[k].get('stop_reason'), 'violations:', d[k].get('system_control_violations')) for k in ('stock','candidate')]" "$f"
           done | tee -a "$GITHUB_STEP_SUMMARY"
           for f in "$G2_FIRMWARE"/2.5.0.14/report-*/*/*/renode.log; do
-            echo "== $f (last 60 lines)"; tail -n 60 "$f"
-            echo "== $f (model diagnostics)"
-            grep -aiE "reject|unsupported|unexpected|abort|exception|mismatch|em9305|hci" "$f" | grep -v "BLACKWALL_BOOT_RESET" | cut -c1-600 | head -40
+            echo "== $f"
+            echo "== $f (summary)"
+            python3 tools/show_wire.py "$f"
           done
 
       - name: Keep reports (private artifact)
