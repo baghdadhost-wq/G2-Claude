@@ -62,18 +62,16 @@ jobs:
           G2_FIRMWARE: ${{ runner.temp }}/g2
         run: ./run_all.sh 2>&1 | tee run_all.log
 
-      - name: Diagnose English-column render (bisection + PC profile, never a verdict)
+      - name: Gate 5 - repeated boots of the production Arabic build
         continue-on-error: true
         env:
           G2: ${{ runner.temp }}/g2/2.5.0.14
         run: |
-          G2_DIAG_PC=1 python3 bench.py compare --version 2.5.0.14 --boot "$G2/boot.bin" --stock "$G2/main.bin" \
-            --candidate "$G2/main-arabic-emulator.bin" --output "$RUNNER_TEMP/diag-pc" || true
-          echo "== PC profile, English-column candidate (with runtime)"
-          python3 tools/show_wire.py "$RUNNER_TEMP/diag-pc/candidate/renode.log"
-          python3 tools/show_font.py "$RUNNER_TEMP/diag-pc/candidate/renode.log" "$RUNNER_TEMP/diag-pc/candidate/boot-globals.bin"
-          echo "== PC profile, stock"
-          python3 tools/show_wire.py "$RUNNER_TEMP/diag-pc/stock/renode.log"
+          for n in 1 2 3; do
+            python3 bench.py compare --version 2.5.0.14 --boot "$G2/boot.bin" --stock "$G2/main.bin" \
+              --candidate "$G2/main-arabic.bin" --output "$RUNNER_TEMP/repeat-$n" || true
+          done
+          python3 tools/repeat_report.py "$RUNNER_TEMP"/repeat-1 "$RUNNER_TEMP"/repeat-2 "$RUNNER_TEMP"/repeat-3
 
       - name: Summarise
         if: always()
