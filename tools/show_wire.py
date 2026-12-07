@@ -24,7 +24,8 @@ if wire:
     print("wire: completed", wire.get("completed"), "error", wire.get("error"))
     for s in wire.get("stages", []):
         print("  stage", s.get("ms"), "fired", s.get("fired"), "clean", s.get("clean"),
-              "pc", hex(s["state"]["registers"][15]) if s.get("state") else None)
+              "pc", hex(s["state"]["registers"][15]) if s.get("state") else None,
+              "ticks", s.get("state", {}).get("ticks"), "instructions", s.get("state", {}).get("instructions"))
     print("  requests", len(wire.get("requests", [])), "replies", len(wire.get("replies", [])),
           "first_complete_stop", wire.get("first_complete_stop"))
 if screen:
