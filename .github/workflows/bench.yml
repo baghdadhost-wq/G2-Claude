@@ -28,6 +28,18 @@ jobs:
       - name: Verify firmware files
         run: cd firmware && sha256sum -c SHA256SUMS
 
+      - name: Baseline - stock 2.4.0.24 on Blackwall's own profile
+        # Blackwall reports a full stock-2.4 boot to the first screen. If this
+        # baseline does not reach it here, the harness (not 2.5) is at fault.
+        continue-on-error: true
+        run: |
+          sudo docker pull -q --platform linux/arm64 ghcr.io/hmmhmmhm/blackwall-renode@sha256:4f5f20c390e8c0d2b6336cdb708023cd2110e98ebaed9ae59f995bc057cbc0f8
+          python3 bench.py compare --version 2.4.0.24 --boot firmware/2.4.0.24/boot.bin \
+            --stock firmware/2.4.0.24/main.bin --candidate firmware/2.4.0.24/main.bin \
+            --output "$RUNNER_TEMP/baseline-24" || true
+          python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print('BASELINE 2.4', d['verdict'], d['stock'].get('stop_reason'), [p['label'] for p in d['stock'].get('points') or [] if p['hits']])" "$RUNNER_TEMP/baseline-24/comparison.json"
+          tail -n 25 "$RUNNER_TEMP/baseline-24/stock/renode.log" | grep -v "New date time"
+
       - name: Pipeline (tests, Arabic build, emulator comparison)
         env:
           G2_FIRMWARE: ${{ runner.temp }}/g2
