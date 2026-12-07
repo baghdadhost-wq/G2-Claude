@@ -84,7 +84,7 @@ def components(spec, version, main_bytes=None):
             raise ValueError("render stage anchor")
         files["run.py"] = files["run.py"].replace(stage, (
             b" wire['pc_samples']=[]\n"
-            b" for unused in range(50):\n"
+            b" for unused in range(150):\n"
             b"  advance(10,screen_stop)\n"
             b"  wire['pc_samples'].append([int(cpu.GetRegister(n).RawValue) for n in range(16)])\n"
             b"  if screen_stop.Stopped:break\n"))

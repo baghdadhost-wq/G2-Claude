@@ -28,3 +28,6 @@ for r in (wire or {}).get("pc_samples", []):
 print("glyph lookup samples by font dsc (r4):", {hex(k): v for k, v in hits.items()})
 for dsc in hits:
     print(" dsc", hex(dsc), words(dsc, 6))
+print("RAM fonts at end of run (get_dsc, get_bitmap, release, line_h, base, flags, dsc, fallback, user):")
+for font in (0x20002988, 0x200029F4, 0x20002A18, 0x20002A3C, 0x20002A60, 0x20005EC8, 0x20005EEC):
+    print(" ", hex(font), words(font, 9))
