@@ -22,6 +22,7 @@ from versions import LATEST, VERSIONS
 
 ROOT = Path(__file__).resolve().parent
 BW = ROOT / "blackwall"
+HOST_STAGE_SECONDS = 300
 PROFILE = BW / "docs/data/original-boot-stock24-profile.json"
 PROFILE_HASH = "d12c54784df5da10fdc277c31adc638057299c3a915c719e3da9039d63ba3664"
 IMAGE = "ghcr.io/hmmhmmhm/blackwall-renode@sha256:4f5f20c390e8c0d2b6336cdb708023cd2110e98ebaed9ae59f995bc057cbc0f8"
@@ -66,6 +67,15 @@ def components(spec, version, main_bytes=None):
         n = aes_port.verify_fixture(pairs)
         files["strict.cs"] = aes_port.port_model(files["strict.cs"], n)
         files[board] = aes_port.port_fixture(files[board], pairs)
+    # Host wall-clock patience per wire stage (not guest time, not guest state):
+    # Blackwall allows 60 s, which a busy renderer on a shared CI runner can
+    # exhaust before the guest's 500 ms deadline. Applied equally to stock and
+    # candidate; the guest deadline itself is unchanged.
+    old_wait = b"end=time.time()+60"
+    if files["run.py"].count(old_wait) != 1:
+        raise ValueError("runtime host-wait anchor")
+    files["run.py"] = files["run.py"].replace(old_wait, b"end=time.time()+HOST_STAGE_SECONDS")
+    files["run.py"] = files["run.py"].replace(b"import json,time,clr", b"import json,time,clr\nHOST_STAGE_SECONDS=%d" % HOST_STAGE_SECONDS, 1)
     if os.environ.get("G2_DERIVE_AES") == "1":
         # Derivation run only: never used for a safety verdict (see aes_derive.py).
         files["strict.cs"] = aes_derive.patch_model(files["strict.cs"])
@@ -86,7 +96,7 @@ def execute(work, reference, boot, result):
         cmd += ["--volume", f"{path}:{target}:{'rw' if writable else 'ro'}"]
     cmd += [IMAGE, "--disable-gui", "--console", "-p", "-e", "quit", "/work/probe.resc"]
     with (result / "renode.log").open("wb") as log:
-        subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, check=False, timeout=420)
+        subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, check=False, timeout=1800)
     report = result / "boot-reset.json"
     return json.loads(report.read_text()) if report.exists() else {"stop_reason": "no report (see renode.log)"}
 
