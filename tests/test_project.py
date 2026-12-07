@@ -163,8 +163,15 @@ class ArabicLanguage(unittest.TestCase):
         changed = [i for i in range(len(before)) if before[i] != after[i]]
         self.assertTrue(changed and all(lo <= i < lo + 4 * n for i in changed), "only the Italian column changes")
         self.assertEqual(len(before), len(after))
-        original_area = [i for i in range(len(stock)) if stock[i] != image[i]]
-        self.assertLessEqual(len(original_area), 16, "only the font descriptor and init record are patched")
+        rec = next(r for r in iar_init.records(stock, *lang["init_table"], lang["decompressor"])
+                   if r[3] == lang["ram_base"])
+        windows = [(spec["font_desc"], 20), (rec[0] + 4, 8),            # descriptor, init record
+                   (spec["runtime"]["set_text"], 4),                     # runtime hook B.W
+                   (spec["glyph_dsc_guard"]["at"], 4)]                   # NULL-font guard B.W
+        original_area = [MAIN_BASE + i for i in range(len(stock)) if stock[i] != image[i]]
+        self.assertTrue(original_area)
+        self.assertTrue(all(any(a <= x < a + n for a, n in windows) for x in original_area),
+                        "only the descriptor, init record, hook and guard sites are patched")
         for i in range(n):
             pointer = struct.unpack_from("<I", after, lo + 4 * i)[0]
             text = image[pointer - MAIN_BASE:image.index(b"\0", pointer - MAIN_BASE)].decode()
