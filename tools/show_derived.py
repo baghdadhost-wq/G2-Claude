@@ -9,7 +9,7 @@ print("DERIVED", sys.argv[2], "commands:", len(commands))
 for n, c in enumerate(commands):
     if c.startswith("01172020"):
         print("AES", n - 22, c)
-for n, c in enumerate(commands[54:]):
+for n, c in enumerate(c for c in commands[22:] if not c.startswith("01172020")):
     print("ADV", n, c)
 partial = re.findall(r'"WrittenHex": "([0-9a-f]*)"', text)
 print("PARTIAL", sys.argv[2], partial[-1] if partial else None)

@@ -59,6 +59,7 @@ def components(spec, version, main_bytes=None):
     if os.environ.get("G2_DERIVE_AES") == "1":
         # Derivation run only: never used for a safety verdict (see aes_derive.py).
         files["strict.cs"] = aes_derive.patch_model(files["strict.cs"])
+        files[board] = aes_derive.patch_board(files[board])
         files["run.py"] = aes_derive.patch_runner(files["run.py"])
     return files
 

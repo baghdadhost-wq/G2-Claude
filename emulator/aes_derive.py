@@ -1,43 +1,39 @@
 """Derive a firmware's own LE Encrypt (AES) inputs inside the emulator.
 
-Blackwall's EM9305 peer replays 32 LE Encrypt commands captured from 2.4.
-2.5 hashes a slightly different GATT database, so its last block differs and
-the strict peer stops.  This *derivation-only* patch lets the peer accept the
-firmware's own LE Encrypt inputs and answers each with real AES-128-ECB of
-those inputs -- exactly what a real Bluetooth controller does, nothing faked.
+Blackwall's EM9305 peer replays 32 LE Encrypt commands captured from 2.4
+(the AES-CMAC hash of the GATT database).  2.5's database is larger, so the
+strict peer stops.  This *derivation-only* patch lets the peer accept up to
+MAX LE Encrypt commands and answers each with real AES-128-ECB of the
+firmware's own inputs -- exactly what a real Bluetooth controller does.
+Derivation ends at the first non-LE-Encrypt command (word mismatch).
 
-The captured pairs are then pinned as an ordinary fixed fixture and checked by
-Blackwall's own constructor (which re-verifies every reply with AES), so the
-final safety runs use the unmodified strict model.
+The captured requests are then pinned as an ordinary fixture (emulator/
+aes_port.py) and re-verified by Blackwall's own constructor, so safety runs
+use the strict model.  A derivation run is never a safety verdict.
 """
 
 from __future__ import annotations
 
+from emulator import aes_port
+
+MAX = 64
 MARK = b"G2_AES_DERIVED"
 
 CAN_OLD = (b"return Position+length<=chunkSize && written.Count+length<=CurrentCommand.Length"
            b" && Enumerable.Range(0,length).All(i=>(byte)(word>>(8*i))==CurrentCommand[written.Count+i]);")
 CAN_NEW = (b"return Position+length<=chunkSize && written.Count+length<=CurrentCommand.Length"
            b" && Enumerable.Range(0,length).All(i=>(byte)(word>>(8*i))==CurrentCommand[written.Count+i]"
-           b" || DeriveAes && written.Count+i>=4 || DeriveAdvertising);")
+           b" || DeriveAes && written.Count+i>=4);")
 
 DONE_OLD = b"if(written.Count==CurrentCommand.Length) { accepted.Add(Hex(written));CommandsAccepted++;phase=Phase.ReplyQueued; }"
-DONE_NEW = (b"if(written.Count==CurrentCommand.Length) { if(DeriveAes)DeriveAesReply(); if(DeriveAdvertising)DeriveAdvertisingReply(); accepted.Add(Hex(written));"
+DONE_NEW = (b"if(written.Count==CurrentCommand.Length) { if(DeriveAes)DeriveAesReply(); accepted.Add(Hex(written));"
             b"CommandsAccepted++;phase=Phase.ReplyQueued; }")
 
 ANCHOR = b"        private static string Hex(System.Collections.Generic.IEnumerable<byte> values)"
 EXTRA = b"""        // G2_AES_DERIVED: derivation-only, see emulator/aes_derive.py
-        private bool DeriveAes=>runtimeWriteKind==0 && HasAesInitializationScenario && CommandsAccepted>=22 && CommandsAccepted<54;
-        private bool DeriveAdvertising=>runtimeWriteKind==0 && HasAdvertisingInitializationScenario && CommandsAccepted>=54 && CommandsAccepted<59;
+        private bool DeriveAes=>runtimeWriteKind==0 && HasAesInitializationScenario && CommandsAccepted>=22 && CommandsAccepted<22+%d;
         public string AcceptedHex=>string.Join(",",accepted);
         public string WrittenHex=>Hex(written);
-        private void DeriveAdvertisingReply()
-        {
-            // Observation only: records what the firmware sends; a plain success
-            // completion lets the next command show. Never used for a verdict.
-            advertisingCommands[CommandsAccepted-54]=written.ToArray();
-            advertisingReplies[CommandsAccepted-54]=new byte[]{4,14,4,1,written[1],written[2],0};
-        }
         private void DeriveAesReply()
         {
             var request=written.ToArray();
@@ -53,10 +49,7 @@ EXTRA = b"""        // G2_AES_DERIVED: derivation-only, see emulator/aes_derive.
                 }
             }
         }
-"""
-
-CUR_OLD = b"if(HasAdvertisingInitializationScenario && CommandsAccepted>=54)return advertisingCommands[Math.Min(CommandsAccepted-54,4)];"
-CUR_NEW = b"if(DeriveAdvertising)return written.Count>=4?new byte[4+written[3]]:new byte[255];" + CUR_OLD
+""" % MAX
 
 HCI_OLD = b"'CommandsAccepted','RuntimeEventPending'"
 HCI_NEW = b"'CommandsAccepted','AcceptedHex','WrittenHex','RuntimeEventPending'"
@@ -71,10 +64,19 @@ def _once(blob: bytes, old: bytes, new: bytes, what: str) -> bytes:
 def patch_model(strict: bytes) -> bytes:
     if MARK in strict:
         raise ValueError("model already patched")
+    strict = aes_port.port_model(strict, MAX)
     strict = _once(strict, CAN_OLD, CAN_NEW, "CanExchange")
     strict = _once(strict, DONE_OLD, DONE_NEW, "command completion")
-    strict = _once(strict, CUR_OLD, CUR_NEW, "current command")
     return _once(strict, ANCHOR, EXTRA + ANCHOR, "helper")
+
+
+def patch_board(board: bytes) -> bytes:
+    """Placeholder fixture of MAX valid pairs (pair 0 repeated); each slot is
+    overwritten by the firmware's own request and its real AES reply."""
+    key = b'    aesInitializationHex: "'
+    start = board.index(key) + len(key)
+    first = board[start:start + 118].decode()
+    return aes_port.port_fixture(board, first * MAX)
 
 
 def patch_runner(run: bytes) -> bytes:
