@@ -41,6 +41,9 @@ jobs:
           for f in "$G2_FIRMWARE"/2.5.0.14/report-*/*/comparison.json; do
             echo "== $f"; python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(json.dumps({k: d[k] for k in ('verdict',)}, indent=1)); [print(k, d[k].get('stop_reason'), 'violations:', d[k].get('system_control_violations')) for k in ('stock','candidate')]" "$f"
           done | tee -a "$GITHUB_STEP_SUMMARY"
+          for f in "$G2_FIRMWARE"/2.5.0.14/report-*/*/*/renode.log; do
+            echo "== $f (last 60 lines)"; tail -n 60 "$f"
+          done
 
       - name: Keep reports (private artifact)
         if: always()

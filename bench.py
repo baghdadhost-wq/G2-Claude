@@ -98,13 +98,15 @@ def compare(args, spec):
             trace = execute(work, ref, boot_path, out / label)
             rows[label] = {"sha256": digest(data), **{k: trace.get(k) for k in (
                 "stop_reason", "pc", "points", "policy", "guards", "system_control_violations")}}
-    same_stop = rows["stock"]["stop_reason"] == rows["candidate"]["stop_reason"]
+    ran = all(isinstance(rows[k].get("pc"), int) for k in ("stock", "candidate"))
+    same_stop = ran and rows["stock"]["stop_reason"] == rows["candidate"]["stop_reason"]
     clean = not rows["candidate"].get("system_control_violations") and \
         not (rows["candidate"].get("policy") or {}).get("violations")
-    rows["verdict"] = {"version": args.version, "same_stop_reason": same_stop, "candidate_clean": clean}
+    rows["verdict"] = {"version": args.version, "emulator_ran": ran, "same_stop_reason": same_stop,
+                       "candidate_clean": ran and clean}
     (out / "comparison.json").write_text(json.dumps(rows, indent=2))
     print(json.dumps(rows["verdict"]))
-    return 0 if same_stop and clean else 1
+    return 0 if ran and same_stop and clean else 1
 
 
 def main():
