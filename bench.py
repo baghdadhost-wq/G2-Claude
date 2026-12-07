@@ -86,7 +86,7 @@ def components(spec, version, main_bytes=None):
             b" wire['pc_samples']=[]\n"
             b" for unused in range(50):\n"
             b"  advance(10,screen_stop)\n"
-            b"  wire['pc_samples'].append([int(cpu.GetRegister(n).RawValue) for n in (15,14,0,1)])\n"
+            b"  wire['pc_samples'].append([int(cpu.GetRegister(n).RawValue) for n in range(16)])\n"
             b"  if screen_stop.Stopped:break\n"))
     if os.environ.get("G2_DERIVE_AES") == "1":
         # Derivation run only: never used for a safety verdict (see aes_derive.py).

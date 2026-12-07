@@ -30,7 +30,7 @@ if wire:
           "first_complete_stop", wire.get("first_complete_stop"))
 if wire and wire.get("pc_samples"):
     from collections import Counter
-    print("  pc samples (pc, lr, r0, r1):")
+    print("  pc samples (r0..r15):")
     for s in wire["pc_samples"]:
         print("   ", " ".join(hex(v) for v in s))
     print("  top pcs:", Counter(hex(s[0]) for s in wire["pc_samples"]).most_common(8))
