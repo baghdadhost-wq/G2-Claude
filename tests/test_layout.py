@@ -37,6 +37,7 @@ CASES = [
     ("س «ب»", [0xab, 0xfe8f, 0xbb, 32, 0xfeb1]),            # guillemets mirrored in RTL
     ("س…", [0x2026, 0xfeb1]),                               # ellipsis kept
     ("س ✓", [R, 32, 0xfeb1]),                               # unknown symbol -> '?'
+    ("رَحْمَٰن", [0xfee6, 0xfee4, 0x64e, 0x670, 0xfea3, 0x652, 0xfead, 0x64e]),  # dagger alef
     ("A (b)", [*map(ord, "A (b)")]),                         # Latin pair after Latin stays LTR (UBA N0)
     ("س (A)", [ord("("), ord("A"), ord(")"), 32, 0xfeb1]),  # Latin pair after Arabic is RTL, mirrored
     ("س (", [ord(")"), 32, 0xfeb1]),                        # unmatched bracket: neutral -> RTL

@@ -48,6 +48,14 @@ VERSIONS = {
             "strings": 270,
             "order": ["en", "de", "es", "fr", "it", "ja", "ko", "zh-Hans", "zh-Hant"],
         },
+        # Runtime shaping hook: LVGL lv_label_set_text and the allocator it uses
+        # (ported from the 2.4.0.24 notification view's setter, 427 callers).
+        "runtime": {
+            "set_text": 0x4B3426,
+            "set_text_prologue": "feb50400",   # push {r1-r7,lr}; movs r4,r0
+            "lv_malloc": 0x452ADC,
+            "lv_free": 0x452B1C,
+        },
         # Addresses used by Blackwall's stock-boot runtime, ported from 2.4.0.24.
         "emulator": {
             "main_reset": 0x608C0E,

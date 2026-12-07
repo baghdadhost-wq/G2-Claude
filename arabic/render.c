@@ -44,14 +44,14 @@ static int render_line(const uint8_t *input, unsigned bytes, const struct arabic
     for (int i = 0; i < count; ++i) {
         resolved[i] = lookup(visual[i]);
         if (!resolved[i]) return -1;
-        if (visual[i] < 0x64b || visual[i] > 0x652) advance += resolved[i]->advance;
+        if (!((visual[i] >= 0x64b && visual[i] <= 0x655) || visual[i] == 0x670)) advance += resolved[i]->advance;
     }
     if (advance > s->width) return -2;
     if (!draw) return advance;
     int pen = s->width - advance, center = pen, upper = 0, lower = 0;
     for (int i = 0; i < count; ++i) {
         const struct glyph *g = resolved[i];
-        if (visual[i] >= 0x64b && visual[i] <= 0x652) {
+        if ((visual[i] >= 0x64b && visual[i] <= 0x655) || visual[i] == 0x670) {
             int below = visual[i] == 0x64d || visual[i] == 0x650;
             int y = below ? lower : upper - g->height;
             composite(s, g, center - g->width/2, y);

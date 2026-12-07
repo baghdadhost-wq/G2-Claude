@@ -11,6 +11,7 @@ python3 fetch_firmware.py --version "$VERSION" --out "$DIR"
 rm -f "$DIR/main-arabic.bin" "$DIR/arabic-ota.evenota"
 python3 build_arabic_language.py "$DIR/main.bin" "$DIR/NotoSansArabic-Regular.ttf" "$DIR/main-arabic.bin" \
     --version "$VERSION" --report "$DIR/arabic-report.json" --preview "$DIR/arabic-preview.png"
+python3 tools/preview_runtime.py "$DIR/main-arabic.bin" "$DIR/runtime-preview.png" >/dev/null
 # Emulator-only variant: Arabic in the English column, so the default-language boot shows it.
 rm -f "$DIR/main-arabic-emulator.bin"
 python3 build_arabic_language.py "$DIR/main.bin" "$DIR/NotoSansArabic-Regular.ttf" "$DIR/main-arabic-emulator.bin" \

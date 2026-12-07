@@ -19,6 +19,10 @@ static unsigned lam_alef(unsigned c) {
     default: return 0;
     }
 }
+/* Harakat, maddah/hamza above/below and the superscript (dagger) alef. */
+static int is_mark(unsigned c) {
+    return (c >= 0x64b && c <= 0x655) || c == 0x670;
+}
 static int number(unsigned c) {
     return (c >= '0' && c <= '9') || (c >= 0x660 && c <= 0x669) || (c >= 0x6f0 && c <= 0x6f9);
 }
@@ -28,7 +32,7 @@ static int number(unsigned c) {
 enum { REPLACEMENT = '?' };
 static int supported(unsigned c) {
     return (c >= 0x20 && c <= 0x7e) || (c >= 0xa0 && c <= 0xff) || (c >= 0x2010 && c <= 0x2027) ||
-           c == 0x2039 || c == 0x203a || letter(c) || (c >= 0x64b && c <= 0x652) || number(c) ||
+           c == 0x2039 || c == 0x203a || letter(c) || is_mark(c) || number(c) ||
            c == 0x60c || c == 0x61b || c == 0x61f || c == 0x66b || c == 0x66c;
 }
 static int latin_letter(unsigned c) {
@@ -86,7 +90,7 @@ int arabic_layout(const uint8_t *input, unsigned bytes, uint16_t *visual, unsign
         else if (c < 0x20 || c == 0x7f) return -1;
         else if (!supported(c)) c = REPLACEMENT;
         if (++total > LIMIT) return -2;
-        if (c >= 0x64b && c <= 0x652) {
+        if (is_mark(c)) {
             if (!count || !letter(clusters[count-1].base)) return -1;
             marks[used_marks++] = c;
             ++clusters[count-1].marks;

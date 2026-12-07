@@ -180,6 +180,34 @@ class ArabicLanguage(unittest.TestCase):
             self.assertTrue(all(ord(c) < 0x3000 or PUA_BASE <= ord(c) < PUA_BASE + len(codes) for c in text), ident)
         self.assertEqual(report["translated"] + report["kept_english"], n)
 
+        # Runtime hook: exactly one B.W at lv_label_set_text, and a trampoline that
+        # replays the two displaced instructions and returns to set_text + 4.
+        from build_arabic_language import thumb_bw
+        rt = spec["runtime"]
+        hook = report["runtime_hook"]
+        entry = int(hook["entry"], 16)
+        self.assertEqual(image[rt["set_text"] - MAIN_BASE:rt["set_text"] - MAIN_BASE + 4],
+                         thumb_bw(rt["set_text"], entry))
+        code = image[entry - MAIN_BASE:entry - MAIN_BASE + hook["code_bytes"]]
+        prologue = bytes.fromhex(rt["set_text_prologue"])
+        at = code.find(prologue)
+        self.assertGreater(at, 0, "trampoline with the displaced prologue")
+        tramp = entry + at
+        self.assertEqual(code[at + 4:at + 8], thumb_bw(tramp + 4, rt["set_text"] + 4))
+        self.assertEqual(code.count(prologue), 1)
+
+    def test_without_runtime_hook(self):
+        import json
+        from build_arabic_language import build
+        stock = firmware(LATEST, "main.bin").read_bytes()
+        translations = json.loads((ROOT / "arabic/translations.json").read_text())
+        image, report, _, _ = build(stock, firmware(LATEST, "NotoSansArabic-Regular.ttf"), translations,
+                                    runtime=False)
+        rt = VERSIONS[LATEST]["runtime"]
+        self.assertIsNone(report["runtime_hook"])
+        from versions import MAIN_BASE
+        self.assertEqual(image[rt["set_text"] - MAIN_BASE:][:4], stock[rt["set_text"] - MAIN_BASE:][:4])
+
 
 class ArabicBuild(unittest.TestCase):
     def test_build_keeps_layout_and_stock_glyphs(self):
