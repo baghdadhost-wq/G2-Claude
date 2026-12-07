@@ -87,6 +87,10 @@ jobs:
             echo "== $f"
             echo "== $f (summary)"
             python3 tools/show_wire.py "$f"
+            s="$(dirname "$f")/complete-screen.bin"
+            if [ -f "$s" ]; then
+              case "$f" in *english-column/candidate*) python3 tools/screen_png.py "$s" --b64 ;; *) python3 tools/screen_png.py "$s" ;; esac
+            fi
           done
 
       - name: Keep reports (private artifact)
