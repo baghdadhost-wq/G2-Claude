@@ -15,7 +15,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from emulator.runtime_port import port_runtime
+from emulator.runtime_port import port_board, port_runtime
 from versions import LATEST, VERSIONS
 
 ROOT = Path(__file__).resolve().parent
@@ -52,6 +52,8 @@ def components(spec, version, main_bytes=None):
     for name, item in spec["components"].items():
         files[name] = (BW / item["path"]).read_bytes()
     files["run.py"] = port_runtime(files["run.py"], VERSIONS[PROFILE_VERSION], VERSIONS[version], main_bytes)
+    board = next(name for name in files if name.endswith(".repl"))
+    files[board] = port_board(files[board], VERSIONS[PROFILE_VERSION], VERSIONS[version])
     return files
 
 

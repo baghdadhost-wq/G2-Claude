@@ -47,3 +47,29 @@ def port_runtime(source, old, new, main_bytes=None):
             raise ValueError(f"expected {count} x {before} in runtime, found {found}")
         text = re.sub(pattern, after, text)
     return text.encode()
+
+
+BOARD_SHA256 = "84c94e1e2196e3f29766a07068585f7572aa6c0b5e0fdf78419e3684f4e4f72a"
+
+
+def port_board(source, old, new):
+    """Rewrite the main-image instruction addresses in Blackwall's board.repl.
+
+    The board model gates several peripheral replies on the exact guest PC that
+    performs an access (for example the temple-role GPIO read). Each recorded
+    2.4.0.24 PC must appear exactly once; nothing else in the model changes."""
+    if hashlib.sha256(source).hexdigest() != BOARD_SHA256:
+        raise ValueError("Blackwall board.repl is not the pinned revision")
+    if old is new:
+        return source
+    text = source.decode()
+    mapping = new["emulator"].get("board_pcs")
+    if not mapping:
+        raise ValueError("no board PC mapping recorded for this release")
+    for before, after in mapping.items():
+        pattern = r"(?<![0-9A-Za-z_])0x" + format(before, "x") + r"(?![0-9A-Za-z_])"
+        found = len(re.findall(pattern, text, flags=re.I))
+        if found != 1:
+            raise ValueError(f"expected one 0x{before:x} in board.repl, found {found}")
+        text = re.sub(pattern, f"0x{after:x}", text, flags=re.I)
+    return text.encode()
