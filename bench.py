@@ -9,12 +9,14 @@ Blackwall submodule. For releases other than 2.4.0.24 only the main-image
 addresses in Blackwall's runtime script are rewritten (emulator/runtime_port.py).
 """
 import argparse
+import os
 import hashlib
 import json
 import subprocess
 import tempfile
 from pathlib import Path
 
+from emulator import aes_derive
 from emulator.runtime_port import port_board, port_runtime
 from versions import LATEST, VERSIONS
 
@@ -54,6 +56,10 @@ def components(spec, version, main_bytes=None):
     files["run.py"] = port_runtime(files["run.py"], VERSIONS[PROFILE_VERSION], VERSIONS[version], main_bytes)
     board = next(name for name in files if name.endswith(".repl"))
     files[board] = port_board(files[board], VERSIONS[PROFILE_VERSION], VERSIONS[version])
+    if os.environ.get("G2_DERIVE_AES") == "1":
+        # Derivation run only: never used for a safety verdict (see aes_derive.py).
+        files["strict.cs"] = aes_derive.patch_model(files["strict.cs"])
+        files["run.py"] = aes_derive.patch_runner(files["run.py"])
     return files
 
 
@@ -108,9 +114,12 @@ def compare(args, spec):
     clean = not rows["candidate"].get("system_control_violations") and \
         not (rows["candidate"].get("policy") or {}).get("violations")
     rows["verdict"] = {"version": args.version, "emulator_ran": ran, "same_stop_reason": same_stop,
-                       "candidate_clean": ran and clean}
+                       "candidate_clean": ran and clean,
+                       "derivation_only": os.environ.get("G2_DERIVE_AES") == "1"}
     (out / "comparison.json").write_text(json.dumps(rows, indent=2))
     print(json.dumps(rows["verdict"]))
+    if rows["verdict"]["derivation_only"]:
+        return 1  # a derivation run is never a safety pass
     return 0 if ran and same_stop and clean else 1
 
 

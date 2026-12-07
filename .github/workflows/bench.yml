@@ -40,6 +40,22 @@ jobs:
           python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print('BASELINE 2.4', d['verdict'], d['stock'].get('stop_reason'), [p['label'] for p in d['stock'].get('points') or [] if p['hits']])" "$RUNNER_TEMP/baseline-24/comparison.json"
           tail -n 25 "$RUNNER_TEMP/baseline-24/stock/renode.log" | grep -v "New date time"
 
+      - name: Derive LE Encrypt inputs (derivation only, never a safety verdict)
+        # The peer answers each firmware LE Encrypt with real AES of its own
+        # inputs. 2.4 must reproduce Blackwall's pinned fixture exactly; that
+        # check validates the derivation before the 2.5 result is trusted.
+        continue-on-error: true
+        env:
+          G2_DERIVE_AES: "1"
+        run: |
+          for v in 2.4.0.24 2.5.0.14; do
+            python3 bench.py compare --version $v --boot firmware/$v/boot.bin \
+              --stock firmware/$v/main.bin --candidate firmware/$v/main.bin \
+              --output "$RUNNER_TEMP/derive-$v" || true
+            python3 tools/show_derived.py "$RUNNER_TEMP/derive-$v/stock/renode.log" $v
+            grep -ao '"operation": "spi[^"]*"[^}]*' "$RUNNER_TEMP/derive-$v/stock/renode.log" | head -3
+          done
+
       - name: Pipeline (tests, Arabic build, emulator comparison)
         env:
           G2_FIRMWARE: ${{ runner.temp }}/g2
