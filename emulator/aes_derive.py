@@ -55,6 +55,9 @@ EXTRA = b"""        // G2_AES_DERIVED: derivation-only, see emulator/aes_derive.
         }
 """
 
+CUR_OLD = b"if(HasAdvertisingInitializationScenario && CommandsAccepted>=54)return advertisingCommands[Math.Min(CommandsAccepted-54,4)];"
+CUR_NEW = b"if(DeriveAdvertising)return written.Count>=4?new byte[4+written[3]]:new byte[255];" + CUR_OLD
+
 HCI_OLD = b"'CommandsAccepted','RuntimeEventPending'"
 HCI_NEW = b"'CommandsAccepted','AcceptedHex','WrittenHex','RuntimeEventPending'"
 
@@ -70,6 +73,7 @@ def patch_model(strict: bytes) -> bytes:
         raise ValueError("model already patched")
     strict = _once(strict, CAN_OLD, CAN_NEW, "CanExchange")
     strict = _once(strict, DONE_OLD, DONE_NEW, "command completion")
+    strict = _once(strict, CUR_OLD, CUR_NEW, "current command")
     return _once(strict, ANCHOR, EXTRA + ANCHOR, "helper")
 
 
