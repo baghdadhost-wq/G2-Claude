@@ -31,6 +31,9 @@ def main():
     a.add_argument("main", type=Path)
     a.add_argument("out", type=Path)
     a.add_argument("--stress", action="store_true", help="use stress strings on the dashboard lines")
+    a.add_argument("--guard", action="store_true",
+                   help="also add our NULL-descriptor glyph guard (emulator diagnosis: the external "
+                        "resource fonts are not loaded in the emulator)")
     args = a.parse_args()
     lang = VERSIONS["2.5.0.14"]["language"]
     img = bytearray(args.main.read_bytes())
@@ -58,6 +61,16 @@ def main():
         img.extend(text.encode() + b"\0")
         struct.pack_into("<I", ram, lang["string_table"] - base + 4 * i, address)  # English column
         count += 1
+    if args.guard:
+        sys.path.insert(0, str(ROOT))
+        from build_arabic_language import thumb_bw
+        g = VERSIONS["2.5.0.14"]["glyph_dsc_guard"]
+        for at, want in ((g["at"], g["expect"]), (g["resume"], g["resume_expect"]), (g["not_found"], g["not_found_expect"])):
+            assert img[at - MAIN_BASE:at - MAIN_BASE + 4].hex() == want, hex(at)
+        tramp = align(4)
+        img.extend(bytes.fromhex(g["expect"]) + struct.pack("<H", 0xB10F)
+                   + thumb_bw(tramp + 6, g["resume"]) + thumb_bw(tramp + 10, g["not_found"]))
+        img[g["at"] - MAIN_BASE:g["at"] - MAIN_BASE + 4] = thumb_bw(g["at"], tramp)
     packed = iar_init.compress(bytes(ram))
     assert iar_init.decompress(packed) == bytes(ram)
     packed_address = align(4)
@@ -68,7 +81,7 @@ def main():
     assert end_address <= 0x7FE000, hex(end_address)
     args.out.write_bytes(img)
     print("TEST IMAGE", json.dumps({"arabic_strings": count, "end": hex(end_address),
-                                    "sha256": hashlib.sha256(img).hexdigest(), "stress": args.stress}))
+                                    "sha256": hashlib.sha256(img).hexdigest(), "stress": args.stress, "guard": args.guard}))
 
 
 if __name__ == "__main__":

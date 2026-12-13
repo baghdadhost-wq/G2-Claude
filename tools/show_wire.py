@@ -33,6 +33,6 @@ if wire and wire.get("pc_samples"):
     print("  pc samples (r0..r15):")
     for s in wire["pc_samples"]:
         print("   ", " ".join(hex(v) for v in s))
-    print("  top pcs:", Counter(hex(s[0]) for s in wire["pc_samples"]).most_common(8))
+    print("  top pcs:", Counter(hex(s[15]) for s in wire["pc_samples"]).most_common(8))
 if screen:
     print("screen:", {k: screen.get(k) for k in ("captures", "has_detail", "nonzero", "fault")})
