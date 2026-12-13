@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["firmware/user/**", "tools/gate_user_build.py", ".github/workflows/user-build.yml"]
+    paths: ["firmware/user/**", "tools/gate_user_build.py", "tools/inject_test_strings.py", ".github/workflows/user-build.yml"]
 
 jobs:
   gates:
@@ -44,3 +44,16 @@ jobs:
           python3 emulator/restore_probe.py --boot firmware/2.5.0.14/boot.bin --stock firmware/2.5.0.14/main.bin \
             --installed "$RUNNER_TEMP/user/main.bin" --sram "$RUNNER_TEMP/user/run-1/candidate/cadence-after-sram.bin" \
             --output "$RUNNER_TEMP/user/gate2"
+      - name: Arabic rendering test (emulator-only images, Arabic in the English column)
+        continue-on-error: true
+        run: |
+          for mode in plain stress; do
+            flag=""; [ $mode = stress ] && flag="--stress"
+            python3 tools/inject_test_strings.py "$RUNNER_TEMP/user/main.bin" "$RUNNER_TEMP/user/test-$mode.bin" $flag
+            python3 bench.py compare --version 2.5.0.14 --boot firmware/2.5.0.14/boot.bin --stock firmware/2.5.0.14/main.bin \
+              --candidate "$RUNNER_TEMP/user/test-$mode.bin" --output "$RUNNER_TEMP/user/render-$mode" || true
+            f="$RUNNER_TEMP/user/render-$mode/candidate/renode.log"; echo "== render $mode"; python3 tools/show_wire.py "$f"
+            s="$(dirname "$f")/complete-screen.bin"
+            [ -f "$s" ] && python3 tools/screen_png.py "$s" --b64 | sed "s/^PNGB64/PNG-$mode/"
+            python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print('VERDICT', sys.argv[2], d['verdict'], d['candidate'].get('stop_reason'))" "$RUNNER_TEMP/user/render-$mode/comparison.json" $mode || true
+          done
