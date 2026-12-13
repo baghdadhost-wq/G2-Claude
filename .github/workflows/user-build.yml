@@ -1,0 +1,46 @@
+name: gate a user build
+
+# Safety gates for an externally built 2.5.0.14 Arabic bundle
+# (firmware/user/g2_2.5.0.14_arabic.bin). Nothing is flashed.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["firmware/user/**", "tools/gate_user_build.py", ".github/workflows/user-build.yml"]
+
+jobs:
+  gates:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Toolchain
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q clang lld llvm python3-pip
+          python3 -m pip install --user --break-system-packages "pillow==13.0.0"
+          sudo docker pull -q --platform linux/arm64 ghcr.io/hmmhmmhm/blackwall-renode@sha256:4f5f20c390e8c0d2b6336cdb708023cd2110e98ebaed9ae59f995bc057cbc0f8
+      - name: Verify files and container
+        run: |
+          cd firmware && sha256sum -c SHA256SUMS && cd ..
+          python3 tools/gate_user_build.py firmware/user/g2_2.5.0.14_arabic.bin firmware/2.5.0.14/official-bundle.evenota "$RUNNER_TEMP/user"
+      - name: Gates 1, 3, 5 - boot to screen vs stock, three times
+        continue-on-error: true
+        run: |
+          for n in 1 2 3; do
+            python3 bench.py compare --version 2.5.0.14 --boot firmware/2.5.0.14/boot.bin --stock firmware/2.5.0.14/main.bin \
+              --candidate "$RUNNER_TEMP/user/main.bin" --output "$RUNNER_TEMP/user/run-$n" || true
+            for k in stock candidate; do
+              f="$RUNNER_TEMP/user/run-$n/$k/renode.log"; echo "== run $n $k"; python3 tools/show_wire.py "$f"
+              [ -f "$(dirname "$f")/complete-screen.bin" ] && python3 tools/screen_png.py "$(dirname "$f")/complete-screen.bin"
+            done
+          done
+          python3 tools/repeat_report.py "$RUNNER_TEMP"/user/run-1 "$RUNNER_TEMP"/user/run-2 "$RUNNER_TEMP"/user/run-3
+      - name: Gate 2 - restore stock from inside the user build
+        continue-on-error: true
+        run: |
+          python3 emulator/restore_probe.py --boot firmware/2.5.0.14/boot.bin --stock firmware/2.5.0.14/main.bin \
+            --installed "$RUNNER_TEMP/user/main.bin" --sram "$RUNNER_TEMP/user/run-1/candidate/cadence-after-sram.bin" \
+            --output "$RUNNER_TEMP/user/gate2"
