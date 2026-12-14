@@ -98,6 +98,15 @@ def components(spec, version, main_bytes=None):
             b"  advance(10,screen_stop)\n"
             b"  wire['pc_samples'].append([int(cpu.GetRegister(n).RawValue) for n in range(16)])\n"
             b"  if screen_stop.Stopped:break\n"))
+    if os.environ.get("G2_DIAG_GPU") == "1":
+        # Diagnostic only: name the texture parameters the GPU model rejects.
+        old_msg = b'"Unsupported texture surface");'
+        if files["strict.cs"].count(old_msg) != 1:
+            raise ValueError("texture message anchor")
+        files["strict.cs"] = files["strict.cs"].replace(old_msg, (
+            b'"Unsupported texture surface fmt=0x"+textureFormat.ToString("x")+" sampling="+sampling'
+            b'+" dstfmt=0x"+(format>>16).ToString("x")+" src=0x"+src.ToString("x")+" sw="+sw+" sh="+sh+" ss="+ss'
+            b'+" w="+width+" h="+height+" stride="+stride);'))
     if os.environ.get("G2_DERIVE_AES") == "1":
         # Derivation run only: never used for a safety verdict (see aes_derive.py).
         files["strict.cs"] = aes_derive.patch_model(files["strict.cs"])
@@ -159,7 +168,7 @@ def compare(args, spec):
     rows["verdict"] = {"version": args.version, "emulator_ran": ran, "same_stop_reason": same_stop,
                        "candidate_clean": ran and clean,
                        "derivation_only": os.environ.get("G2_DERIVE_AES") == "1"
-                       or os.environ.get("G2_DIAG_PC") == "1"}
+                       or os.environ.get("G2_DIAG_PC") == "1" or os.environ.get("G2_DIAG_GPU") == "1"}
     (out / "comparison.json").write_text(json.dumps(rows, indent=2))
     print(json.dumps(rows["verdict"]))
     if rows["verdict"]["derivation_only"]:
