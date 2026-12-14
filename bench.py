@@ -107,6 +107,19 @@ def components(spec, version, main_bytes=None):
             b'"Unsupported texture surface fmt=0x"+textureFormat.ToString("x")+" sampling="+sampling'
             b'+" dstfmt=0x"+(format>>16).ToString("x")+" src=0x"+src.ToString("x")+" sw="+sw+" sh="+sh+" ss="+ss'
             b'+" w="+width+" h="+height+" stride="+stride);'))
+    if os.environ.get("G2_DIAG_A8") == "1":
+        # Diagnostic only (an assumption, not Blackwall evidence): render NemaGFX
+        # format 0x08 as an 8-bit alpha mask filled with the draw colour, the
+        # usual A8 glyph semantics. Stock 2.5 never uses it, so Blackwall's
+        # model rejects it; this lets us see what a build that does would draw.
+        for old_s, new_s in (
+                (b"bool a4=textureFormat==0x34,l4=textureFormat==0x35;",
+                 b"bool a8=textureFormat==0x08,a4=textureFormat==0x34||a8,l4=textureFormat==0x35;"),
+                (b"int sample=(a4 || l4)?((input[sy*(int)ss+sx/2]>>(sx%2==0?4:0))&15)*17:input[sy*(int)ss+sx];",
+                 b"int sample=a8?input[sy*(int)ss+sx]:(a4 || l4)?((input[sy*(int)ss+sx/2]>>(sx%2==0?4:0))&15)*17:input[sy*(int)ss+sx];")):
+            if files["strict.cs"].count(old_s) != 1:
+                raise ValueError("A8 diagnostic anchor")
+            files["strict.cs"] = files["strict.cs"].replace(old_s, new_s)
     if os.environ.get("G2_DERIVE_AES") == "1":
         # Derivation run only: never used for a safety verdict (see aes_derive.py).
         files["strict.cs"] = aes_derive.patch_model(files["strict.cs"])
@@ -168,7 +181,8 @@ def compare(args, spec):
     rows["verdict"] = {"version": args.version, "emulator_ran": ran, "same_stop_reason": same_stop,
                        "candidate_clean": ran and clean,
                        "derivation_only": os.environ.get("G2_DERIVE_AES") == "1"
-                       or os.environ.get("G2_DIAG_PC") == "1" or os.environ.get("G2_DIAG_GPU") == "1"}
+                       or os.environ.get("G2_DIAG_PC") == "1" or os.environ.get("G2_DIAG_GPU") == "1"
+                       or os.environ.get("G2_DIAG_A8") == "1"}
     (out / "comparison.json").write_text(json.dumps(rows, indent=2))
     print(json.dumps(rows["verdict"]))
     if rows["verdict"]["derivation_only"]:

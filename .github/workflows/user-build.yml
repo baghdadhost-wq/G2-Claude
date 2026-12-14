@@ -59,9 +59,10 @@ jobs:
             [ -f "$s" ] && python3 tools/screen_png.py "$s" --b64 | sed "s/^PNGB64/PNG-$mode/"
             python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print('VERDICT', sys.argv[2], d['verdict'], d['candidate'].get('stop_reason'))" "$RUNNER_TEMP/user/render-$mode/comparison.json" $mode || true
           done
-          echo "== GPU texture diagnosis (guard image)"
-          G2_DIAG_GPU=1 python3 bench.py compare --version 2.5.0.14 --boot firmware/2.5.0.14/boot.bin --stock firmware/2.5.0.14/main.bin \
-            --candidate "$RUNNER_TEMP/user/test-guard.bin" --output "$RUNNER_TEMP/user/diag-gpu" || true
-          grep -ao "Unsupported texture surface[^\"]*" "$RUNNER_TEMP/user/diag-gpu/candidate/renode.log" | sort | uniq -c | head
-          echo "== stock texture formats used (for comparison)"
-          grep -aoE "textureFormat[^,]*" "$RUNNER_TEMP/user/diag-gpu/stock/renode.log" | sort | uniq -c | head
+          for mode in guard stress-guard; do
+            echo "== A8 render (diagnostic model assumption) $mode"
+            G2_DIAG_A8=1 python3 bench.py compare --version 2.5.0.14 --boot firmware/2.5.0.14/boot.bin --stock firmware/2.5.0.14/main.bin \
+              --candidate "$RUNNER_TEMP/user/test-$mode.bin" --output "$RUNNER_TEMP/user/a8-$mode" || true
+            f="$RUNNER_TEMP/user/a8-$mode/candidate/renode.log"; python3 tools/show_wire.py "$f"
+            s="$(dirname "$f")/complete-screen.bin"; [ -f "$s" ] && python3 tools/screen_png.py "$s" --b64 | sed "s/^PNGB64/PNG-a8-$mode/"
+          done
